@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0d1117" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="mRCC QoL" />
+  <meta name="description" content="Evaluación de calidad de vida para pacientes con cáncer renal metastásico" />
+
+  <title>Calidad de Vida — mRCC | Hospital Italiano</title>
+
+  <!-- PWA Manifest -->
+  <link rel="manifest" href="manifest.json" />
+
+  <!-- iOS icons (se generan desde el SVG inline abajo) -->
+  <link rel="apple-touch-icon" href="icon-192.png" />
+
+  <!-- Favicon SVG inline -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230d1117'/><text y='.9em' font-size='72' x='12'>🫁</text></svg>" />
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; overflow-x: hidden; }
+    body {
+      font-family: 'Georgia', 'Times New Roman', serif;
+      background: linear-gradient(160deg, #0d1117 0%, #131b2e 60%, #0d1117 100%);
+      background-attachment: fixed;
+      min-height: 100vh;
+      color: #e8e4dc;
+      -webkit-font-smoothing: antialiased;
+    }
+    #root {
+      max-width: 480px;
+      margin: 0 auto;
+      min-height: 100vh;
+      position: relative;
+    }
+    /* iOS safe areas */
+    #root { padding-bottom: env(safe-area-inset-bottom); }
+
+    /* Splash screen */
+    #splash {
+      position: fixed; inset: 0; z-index: 9999;
+      background: linear-gradient(160deg, #0d1117 0%, #131b2e 60%, #0d1117 100%);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px;
+      transition: opacity 0.5s ease;
+    }
+    #splash.hide { opacity: 0; pointer-events: none; }
+    .splash-icon { font-size: 64px; animation: pulse 2s infinite; }
+    .splash-title { font-size: 22px; font-weight: bold; color: #e8e4dc; text-align: center; line-height: 1.3; }
+    .splash-sub { font-size: 12px; color: #5b8dd9; letter-spacing: 0.15em; text-transform: uppercase; }
+    .splash-bar { width: 120px; height: 3px; background: rgba(255,255,255,0.08); border-radius: 2px; overflow: hidden; margin-top: 8px; }
+    .splash-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #5b8dd9, #e85494); border-radius: 2px; animation: load 1.5s ease forwards; }
+    @keyframes pulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.08)} }
+    @keyframes load { to { width: 100%; } }
+
+    /* Install banner */
+    #install-banner {
+      display: none;
+      position: fixed; bottom: 0; left: 50%; transform: translateX(-50%);
+      width: 100%; max-width: 480px; z-index: 100;
+      background: rgba(13,17,23,0.98); border-top: 1px solid rgba(91,141,217,0.3);
+      padding: 14px 18px 22px; gap: 10px;
+      flex-direction: column;
+    }
+    #install-banner.show { display: flex; }
+    .install-text { font-size: 13px; color: #8a9ab0; line-height: 1.4; }
+    .install-text strong { color: #5b8dd9; }
+    .install-btns { display: flex; gap: 9px; }
+    .btn-install {
+      flex: 2; padding: 13px; border-radius: 11px; border: none;
+      background: linear-gradient(135deg, #5b8dd9, #3d6fc4);
+      color: #fff; font-size: 14px; font-weight: bold; cursor: pointer; font-family: inherit;
+    }
+    .btn-dismiss {
+      flex: 1; padding: 13px; border-radius: 11px;
+      border: 1px solid rgba(255,255,255,0.1); background: transparent;
+      color: #607080; font-size: 13px; cursor: pointer; font-family: inherit;
+    }
+
+    /* React mount point takes full height */
+    #app { min-height: 100vh; }
+  </style>
+</head>
+<body>
+
+<!-- Splash screen -->
+<div id="splash">
+  <div class="splash-icon">🫁</div>
+  <div class="splash-title">Calidad de Vida<br>mRCC</div>
+  <div class="splash-sub">Hospital Italiano · Buenos Aires</div>
+  <div class="splash-bar"><div class="splash-fill"></div></div>
+</div>
+
+<!-- Install banner (Android Chrome) -->
+<div id="install-banner">
+  <div class="install-text">
+    <strong>📲 Instalar en tu teléfono</strong><br>
+    Agregá esta app a tu pantalla de inicio para acceder más rápido, sin abrir el navegador.
+  </div>
+  <div class="install-btns">
+    <button class="btn-dismiss" id="dismiss-install">Ahora no</button>
+    <button class="btn-install" id="do-install">Instalar app →</button>
+  </div>
+</div>
+
+<div id="root"><div id="app"></div></div>
+
+<!-- React + Babel (no build needed) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+
+<script type="text/babel">
+const { useState, useRef, useCallback, useEffect } = React;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CONFIG
+// ─────────────────────────────────────────────────────────────────────────────
+const SHEET_FILE_ID = "1gTkMdGnk1N12iCUJipwYR8vnqfBBKSY-LAQpdhtmOLY";
+const TEST_DNI = "0001";
+
+// ─────────────────────────────────────────────────────────────────────────────
+// TRANSLATIONS
+// ─────────────────────────────────────────────────────────────────────────────
+const T = {
+  es: {
+    appTitle:"Calidad de Vida — mRCC",
+    appSub:"Cuestionario validado para pacientes con cáncer renal metastásico en tratamiento con inmunoterapia y/o TKI.",
+    dniLabel:"DNI del paciente", dniPlaceholder:"Ej. 28374615",
+    dniNote:"Su DNI identifica sus evaluaciones a lo largo del tiempo. Es estrictamente confidencial.",
+    testBadge:"🧪 MODO PRUEBA — DNI 0001 — los datos NO se guardarán en Drive",
+    initials:"Iniciales", initialsPlaceholder:"Ej. J.M.L.",
+    evalDate:"Fecha de evaluación", treatment:"Tratamiento actual", selectTreatment:"Seleccionar tratamiento…",
+    begin:"Comenzar evaluación →", section:"Sección", of:"de", answered:"respondidas",
+    back:"← Atrás", next:"Siguiente →", finish:"Ver resultados ✓",
+    results:"Resumen Clínico", globalQoL:"Calidad de Vida Global",
+    goodQoL:"Buena calidad de vida", modQoL:"Calidad de vida moderada", badQoL:"Calidad de vida comprometida",
+    alertsTitle:"Alertas Clínicas", noAlerts:"Sin alertas clínicas",
+    noAlertsDesc:"No se detectaron síntomas de alerta que requieran acción inmediata.",
+    recommended:"Acción recomendada", domainScore:"Puntuación por dominio",
+    highBurden:"Carga alta", modBurden:"Carga moderada", lowBurden:"Carga baja",
+    disclaimer:"Basado en EORTC QLQ-C30 v3 y FACT-G v4.",
+    newEval:"Nueva evaluación", prevEvals:"Evaluaciones anteriores",
+    exportPDF:"Exportar PDF", exportingPDF:"Generando PDF…",
+    trend:"Tendencia", noHistory:"No hay evaluaciones previas.",
+    likert:["En absoluto","Un poco","Bastante","Mucho"], globalScale:["Pésima","Excelente"],
+    tabSummary:"📊 Resumen", tabHistory:"📋 Historial",
+    domains:["Síntomas Digestivos","Fatiga y Función Física","Toxicidades IO y TKI","Dolor","Bienestar Emocional","Toxicidad Renal y Neurológica","Calidad de Vida Global","Bienestar General"],
+    wheelTitle:"¿En qué porcentaje siente que está su bienestar general hoy?",
+    wheelDesc:"0 = muy mal estado general · 100 = muy buen estado general",
+    wheelHint:"Arrastra la rueda para seleccionar", wheelLabel:"Bienestar General",
+    wellbeingScore:"Bienestar General",
+    saving:"Guardando en Drive…", saved:"✓ Guardado en Drive", saveError:"⚠ Error al guardar",
+    dniRequired:"El DNI es obligatorio para continuar",
+  },
+  en: {
+    appTitle:"Quality of Life — mRCC",
+    appSub:"Validated questionnaire for patients with metastatic renal cell carcinoma on immunotherapy and/or TKI.",
+    dniLabel:"Patient ID / DNI", dniPlaceholder:"E.g. 28374615",
+    dniNote:"Your ID tracks your evaluations over time. Strictly confidential.",
+    testBadge:"🧪 TEST MODE — DNI 0001 — data will NOT be saved to Drive",
+    initials:"Initials", initialsPlaceholder:"E.g. J.M.L.",
+    evalDate:"Evaluation date", treatment:"Current treatment", selectTreatment:"Select treatment…",
+    begin:"Start evaluation →", section:"Section", of:"of", answered:"answered",
+    back:"← Back", next:"Next →", finish:"View results ✓",
+    results:"Clinical Summary", globalQoL:"Global Quality of Life",
+    goodQoL:"Good quality of life", modQoL:"Moderate quality of life", badQoL:"Compromised quality of life",
+    alertsTitle:"Clinical Alerts", noAlerts:"No clinical alerts",
+    noAlertsDesc:"No warning symptoms requiring immediate action were detected.",
+    recommended:"Recommended action", domainScore:"Score by domain",
+    highBurden:"High burden", modBurden:"Moderate burden", lowBurden:"Low burden",
+    disclaimer:"Based on EORTC QLQ-C30 v3 and FACT-G v4.",
+    newEval:"New evaluation", prevEvals:"Previous evaluations",
+    exportPDF:"Export PDF", exportingPDF:"Generating PDF…",
+    trend:"Trend", noHistory:"No previous evaluations recorded.",
+    likert:["Not at all","A little","Quite a bit","Very much"], globalScale:["Very poor","Excellent"],
+    tabSummary:"📊 Summary", tabHistory:"📋 History",
+    domains:["Digestive Symptoms","Fatigue & Physical Function","Immune & TKI Toxicities","Pain","Emotional Well-being","Renal & Neurological Toxicity","Global Quality of Life","General Well-being"],
+    wheelTitle:"What percentage would you rate your general well-being today?",
+    wheelDesc:"0 = very poor · 100 = excellent general condition",
+    wheelHint:"Drag the wheel to select", wheelLabel:"General Well-being",
+    wellbeingScore:"General Well-being",
+    saving:"Saving to Drive…", saved:"✓ Saved to Drive", saveError:"⚠ Save error",
+    dniRequired:"DNI/ID is required to continue",
+  },
+};
+
+const TREATMENTS = ["Pembrolizumab + Axitinib","Nivolumab + Cabozantinib","Nivolumab + Ipilimumab","Pembrolizumab + Lenvatinib","Avelumab + Axitinib","Sunitinib","Pazopanib","Cabozantinib","Tivozanib","Everolimus","Belzutifan","Otro / Other"];
+
+const SECTIONS = [
+  {id:"digest",icon:"🫁",color:"#e8604c",descEs:"Toxicidades GI frecuentes con TKI e inmunoterapia",descEn:"Common GI toxicities with TKI and immunotherapy",items:[
+    {id:"d1",es:"¿Ha tenido diarrea (≥3 deposiciones/día por encima de lo habitual)?",en:"Have you had diarrhea (≥3 extra bowel movements/day)?",src:"EORTC-17"},
+    {id:"d2",es:"¿Ha tenido náuseas?",en:"Have you had nausea?",src:"EORTC-14"},
+    {id:"d3",es:"¿Ha vomitado?",en:"Have you vomited?",src:"EORTC-15"},
+    {id:"d4",es:"¿Le ha faltado el apetito o ha comido menos de lo normal?",en:"Have you had a lack of appetite or eaten less?",src:"EORTC-13"},
+    {id:"d5",es:"¿Ha tenido dolor o molestias abdominales?",en:"Have you had abdominal pain or discomfort?",src:"mRCC-IO/TKI"},
+    {id:"d6",es:"¿Ha tenido llagas o dolor en la boca (mucositis)?",en:"Have you had mouth sores or pain (mucositis)?",src:"TKI"},
+    {id:"d7",es:"¿Ha estado estreñido/a?",en:"Have you been constipated?",src:"EORTC-16"},
+  ]},
+  {id:"fatigue",icon:"⚡",color:"#f4a225",descEs:"Estado funcional y fatiga relacionada con tratamiento",descEn:"Functional status and treatment-related fatigue",items:[
+    {id:"f1",es:"¿Se ha sentido cansado/a o sin energía?",en:"Have you felt tired or lacking energy?",src:"EORTC-18"},
+    {id:"f2",es:"¿Ha necesitado parar para descansar durante el día?",en:"Have you needed to rest during the day?",src:"EORTC-10"},
+    {id:"f3",es:"¿Ha tenido dificultad para realizar actividades físicas cotidianas?",en:"Have you had difficulty with daily physical activities?",src:"EORTC-2,3"},
+    {id:"f4",es:"¿Ha tenido que permanecer en cama o sillón más de la mitad del día?",en:"Have you had to stay in bed or chair more than half the day?",src:"EORTC-4"},
+    {id:"f5",es:"¿Ha podido realizar su trabajo o actividades habituales del hogar?",en:"Have you been able to do your work or usual home activities?",src:"FACT-GF1"},
+  ]},
+  {id:"toxio",icon:"💊",color:"#5b8dd9",descEs:"Señales de alerta de toxicidad específica por IO y TKI",descEn:"Specific toxicity warning signs from IO and TKI",items:[
+    {id:"t1",es:"¿Ha notado erupción en la piel, enrojecimiento o picazón intensa?",en:"Have you noticed a skin rash, redness, or intense itching?",src:"IO/TKI"},
+    {id:"t2",es:"¿Ha tenido sensación de frío excesivo, piel seca o aumento de peso no explicado?",en:"Have you had excessive cold feeling, dry skin, or unexplained weight gain?",src:"IO-hypothyroid"},
+    {id:"t3",es:"¿Ha notado coloración amarillenta de piel u ojos, o dolor en parte superior del abdomen?",en:"Have you noticed yellowing of skin/eyes or upper abdominal pain?",src:"IO-hepatitis"},
+    {id:"t4",es:"¿Ha tenido dificultad para respirar o tos nueva/persistente?",en:"Have you had difficulty breathing or a new/persistent cough?",src:"IO-pneumonitis"},
+    {id:"t5",es:"¿Ha presentado llagas o irritación en manos y pies (síndrome mano-pie)?",en:"Have you had sores or irritation on hands and feet?",src:"TKI"},
+    {id:"t6",es:"¿Ha tenido hipertensión arterial o le han informado que su presión está alta?",en:"Have you had high blood pressure or been told your pressure is elevated?",src:"TKI"},
+  ]},
+  {id:"pain",icon:"🎯",color:"#9c5bb5",descEs:"Control del dolor y su impacto en la vida diaria",descEn:"Pain control and its impact on daily life",items:[
+    {id:"p1",es:"¿Ha tenido dolor?",en:"Have you had pain?",src:"EORTC-9"},
+    {id:"p2",es:"¿El dolor ha interferido con sus actividades diarias?",en:"Has pain interfered with your daily activities?",src:"EORTC-19"},
+    {id:"p3",es:"¿Ha necesitado analgésicos con más frecuencia de lo usual?",en:"Have you needed pain medication more frequently than usual?",src:"mRCC"},
+  ]},
+  {id:"emotional",icon:"🧠",color:"#3aaa8a",descEs:"Estado emocional, apoyo social y bienestar psicológico",descEn:"Emotional state, social support and psychological well-being",items:[
+    {id:"e1",es:"¿Se ha sentido ansioso/a o nervioso/a?",en:"Have you felt anxious or nervous?",src:"EORTC-21"},
+    {id:"e2",es:"¿Se ha sentido triste o deprimido/a?",en:"Have you felt sad or depressed?",src:"EORTC-24"},
+    {id:"e3",es:"¿Ha tenido pensamientos sobre el empeoramiento de su enfermedad?",en:"Have you had thoughts about your condition getting worse?",src:"FACT-GE6"},
+    {id:"e4",es:"¿Se ha sentido apoyado/a por su familia y amigos?",en:"Have you felt supported by your family and friends?",src:"FACT-GS2"},
+    {id:"e5",es:"¿Ha podido disfrutar de las actividades que normalmente le gustan?",en:"Have you been able to enjoy your usual activities?",src:"FACT-GF6"},
+  ]},
+  {id:"renal",icon:"🔬",color:"#e8a43a",descEs:"Toxicidad renal y neurológica — mRCC con TKI/IO",descEn:"Renal and neurological toxicity — mRCC with TKI/IO",items:[
+    {id:"rn1",es:"¿Ha notado disminución en la cantidad de orina o cambio en su color?",en:"Have you noticed decreased urine output or change in color?",src:"Renal-TKI"},
+    {id:"rn2",es:"¿Ha tenido hinchazón en pies, tobillos o piernas (edema)?",en:"Have you had swelling in feet, ankles, or legs?",src:"Renal-TKI"},
+    {id:"rn3",es:"¿Ha notado espuma en la orina (posible proteinuria)?",en:"Have you noticed foamy urine (possible proteinuria)?",src:"Renal-TKI"},
+    {id:"rn4",es:"¿Ha tenido hormigueo, entumecimiento o debilidad en manos o pies?",en:"Have you had tingling, numbness, or weakness in hands or feet?",src:"Neuro-TKI"},
+    {id:"rn5",es:"¿Ha tenido dolores de cabeza frecuentes o intensos?",en:"Have you had frequent or severe headaches?",src:"Neuro-IO"},
+    {id:"rn6",es:"¿Ha tenido dificultades para concentrarse o 'niebla mental'?",en:"Have you had difficulty concentrating or 'brain fog'?",src:"EORTC-20"},
+    {id:"rn7",es:"¿Ha tenido visión borrosa o cambios en la visión?",en:"Have you had blurry vision or changes in vision?",src:"Neuro-TKI"},
+  ]},
+  {id:"qol",icon:"🌟",color:"#e85494",descEs:"Evaluación global — EORTC QLQ-C30 ítems 29-30",descEn:"Global evaluation — EORTC QLQ-C30 items 29-30",items:[
+    {id:"q1",es:"¿Cómo valoraría su salud general durante esta semana?",en:"How would you rate your overall health during the past week?",src:"EORTC-29",scale:"global"},
+    {id:"q2",es:"¿Cómo valoraría su calidad de vida en general durante esta semana?",en:"How would you rate your overall quality of life during the past week?",src:"EORTC-30",scale:"global"},
+  ]},
+];
+
+const ALERTS = {
+  es:[
+    {id:"d1",min:2,msg:"Diarrea ≥ 'Bastante': evaluar toxicidad GI grado 2+, ajuste de dosis TKI",sev:"high"},
+    {id:"t3",min:1,msg:"Posible hepatotoxicidad por IO — labs urgentes: ALT, AST, bilirrubina",sev:"high"},
+    {id:"t4",min:2,msg:"Disnea significativa — descartar neumonitis por IO (TC tórax urgente)",sev:"high"},
+    {id:"f4",min:2,msg:"ECOG comprometido — evaluar reducción de dosis o pausa de tratamiento",sev:"high"},
+    {id:"rn1",min:1,msg:"Posible nefrotoxicidad — creatinina, urea y electrolitos urgentes",sev:"high"},
+    {id:"t1",min:2,msg:"Toxicidad cutánea relevante — evaluar corticoides tópicos/sistémicos",sev:"med"},
+    {id:"p1",min:2,msg:"Dolor moderado-intenso — revisar pauta analgésica (Escala OMS)",sev:"med"},
+    {id:"e3",min:2,msg:"Distrés emocional elevado — derivar a psicooncología",sev:"med"},
+    {id:"rn3",min:1,msg:"Posible proteinuria — proteínas en orina de 24h",sev:"med"},
+    {id:"rn4",min:2,msg:"Neuropatía periférica — evaluar reducción de dosis TKI",sev:"med"},
+    {id:"t6",min:1,msg:"Hipertensión reportada — registrar PA y ajustar antihipertensivos",sev:"med"},
+  ],
+  en:[
+    {id:"d1",min:2,msg:"Diarrhea ≥ 'Quite a bit': evaluate GI toxicity grade 2+, consider TKI dose adjustment",sev:"high"},
+    {id:"t3",min:1,msg:"Possible IO hepatotoxicity — urgent labs: ALT, AST, bilirubin",sev:"high"},
+    {id:"t4",min:2,msg:"Significant dyspnea — rule out IO pneumonitis (urgent chest CT)",sev:"high"},
+    {id:"f4",min:2,msg:"Impaired functional status — evaluate dose reduction or treatment pause",sev:"high"},
+    {id:"rn1",min:1,msg:"Possible nephrotoxicity — urgent creatinine, BUN, electrolytes",sev:"high"},
+    {id:"t1",min:2,msg:"Relevant cutaneous toxicity — consider topical/systemic corticosteroids",sev:"med"},
+    {id:"p1",min:2,msg:"Moderate-severe pain — review analgesic regimen (WHO ladder)",sev:"med"},
+    {id:"e3",min:2,msg:"Elevated emotional distress — refer to psycho-oncology",sev:"med"},
+    {id:"rn3",min:1,msg:"Possible proteinuria — request 24h urine protein",sev:"med"},
+    {id:"rn4",min:2,msg:"Significant peripheral neuropathy — evaluate TKI dose reduction",sev:"med"},
+    {id:"t6",min:1,msg:"Reported hypertension — record BP and adjust antihypertensives",sev:"med"},
+  ],
+};
+
+// ─── HELPERS ─────────────────────────────────────────────────────────────────
+function loadDB() { try { return JSON.parse(localStorage.getItem("mRCC_v4")||"{}"); } catch { return {}; } }
+function saveDB(db) { try { localStorage.setItem("mRCC_v4", JSON.stringify(db)); } catch {} }
+function scoreColor(p) { return p>66?"#e8604c":p>33?"#f4a225":"#3aaa8a"; }
+function computeScores(answers, lang) {
+  return SECTIONS.map((sec,i)=>{
+    const vals = sec.items.map(it=>answers[it.id]??0);
+    const raw = vals.reduce((a,b)=>a+b,0);
+    const max = sec.id==="qol"?6*sec.items.length:3*sec.items.length;
+    return {id:sec.id,icon:sec.icon,color:sec.color,label:T[lang].domains[i],pct:Math.round((raw/max)*100)};
+  });
+}
+function computeAlerts(answers, lang) { return ALERTS[lang].filter(r=>(answers[r.id]??0)>=r.min); }
+function globalHealth(answers) { return Math.round(((answers.q1??0)+(answers.q2??0))/12*100); }
+
+function buildCSVRow(rec) {
+  const a=rec.answers||{}, sm={};
+  (rec.scores||[]).forEach(s=>{sm[s.id]=s.pct;});
+  const alertText=(rec.alerts||[]).map(x=>x.msg).join(" | ");
+  return [rec.date,rec.dni,rec.initials||"",rec.treatment,rec.lang||"es",rec.gh,rec.wellbeing,(rec.alerts||[]).length,
+    `"${alertText.replace(/"/g,'""')}"`,
+    sm.digest??0,sm.fatigue??0,sm.toxio??0,sm.pain??0,sm.emotional??0,sm.renal??0,sm.qol??0,
+    a.d1??0,a.d2??0,a.d3??0,a.d4??0,a.d5??0,a.d6??0,a.d7??0,
+    a.f1??0,a.f2??0,a.f3??0,a.f4??0,a.f5??0,
+    a.t1??0,a.t2??0,a.t3??0,a.t4??0,a.t5??0,a.t6??0,
+    a.p1??0,a.p2??0,a.p3??0,
+    a.e1??0,a.e2??0,a.e3??0,a.e4??0,a.e5??0,
+    a.rn1??0,a.rn2??0,a.rn3??0,a.rn4??0,a.rn5??0,a.rn6??0,a.rn7??0,
+    a.q1??0,a.q2??0].join(",");
+}
+
+async function saveToSheets(record) {
+  if (record.dni===TEST_DNI) return "test";
+  const newRow = buildCSVRow(record);
+  const resp = await fetch("https://api.anthropic.com/v1/messages",{
+    method:"POST", headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({
+      model:"claude-sonnet-4-20250514", max_tokens:512,
+      mcp_servers:[{type:"url",url:"https://drivemcp.googleapis.com/mcp/v1",name:"gdrive"}],
+      system:`Append one CSV row to Google Sheets file ID: ${SHEET_FILE_ID}. Steps: 1) Download as text/csv. 2) Append new row at end. 3) Upload back. Never modify header. Reply only "OK" or "ERROR: reason".`,
+      messages:[{role:"user",content:`Append:\n${newRow}`}],
+    }),
+  });
+  const data = await resp.json();
+  const text = (data.content||[]).filter(b=>b.type==="text").map(b=>b.text).join("");
+  if (!text.includes("OK")) throw new Error(text);
+  return "ok";
+}
+
+function exportPDF(record, t) {
+  const col=p=>p>66?"#c0392b":p>33?"#d35400":"#27ae60";
+  const bar=p=>`<div style="background:#eee;border-radius:3px;height:7px;margin-top:4px"><div style="width:${p}%;background:${col(p)};height:7px;border-radius:3px"></div></div>`;
+  const isTest=record.dni===TEST_DNI;
+  const alertRows=record.alerts.length
+    ?record.alerts.map(a=>`<div style="background:#fff3f3;border:1px solid #f5c6c6;border-radius:7px;padding:9px 13px;margin-bottom:7px"><strong style="color:#c0392b;font-size:11px">⚠ ${t.recommended}</strong><div style="font-size:12px;color:#444;margin-top:3px">${a.msg}</div></div>`).join("")
+    :`<div style="background:#f0faf5;border:1px solid #a8d5b5;border-radius:7px;padding:9px 13px"><strong style="color:#27ae60">✓ ${t.noAlerts}</strong><p style="font-size:12px;color:#555;margin:4px 0 0">${t.noAlertsDesc}</p></div>`;
+  const scoreRows=record.scores.map(s=>`<div style="margin-bottom:10px;padding:9px 13px;background:#fafafa;border-radius:7px;border:1px solid #eee"><div style="display:flex;justify-content:space-between"><span>${s.icon} <strong>${s.label}</strong></span><span style="font-size:17px;font-weight:bold;color:${col(s.pct)}">${s.pct}%</span></div>${bar(s.pct)}</div>`).join("");
+  const wbCol=record.wellbeing>60?"#27ae60":record.wellbeing>30?"#d35400":"#c0392b";
+  const html=`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${t.appTitle}</title><style>body{font-family:Georgia,serif;color:#222;padding:28px;max-width:660px;margin:0 auto}@media print{body{padding:14px}}</style></head><body>
+  ${isTest?`<div style="background:#fef9c3;border:2px dashed #f59e0b;border-radius:8px;padding:10px 16px;margin-bottom:18px;font-size:12px;color:#92400e">🧪 MODO PRUEBA — DNI 0001 — No guardado en Drive</div>`:""}
+  <h2 style="color:#1a3a5c;margin-bottom:2px">${t.appTitle}</h2>
+  <p style="font-size:11px;color:#888">EORTC QLQ-C30 v3 · FACT-G v4 · mRCC-IO/TKI · Hospital Italiano de Buenos Aires</p>
+  <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:16px 0">
+    <div style="background:#f5f8fd;border-radius:7px;padding:9px 13px"><div style="font-size:10px;color:#888;text-transform:uppercase">${t.dniLabel}</div><div style="font-size:14px;font-weight:bold;color:#1a3a5c">${record.dni}</div></div>
+    <div style="background:#f5f8fd;border-radius:7px;padding:9px 13px"><div style="font-size:10px;color:#888;text-transform:uppercase">${t.initials}</div><div style="font-size:14px;font-weight:bold;color:#1a3a5c">${record.initials||"—"}</div></div>
+    <div style="background:#f5f8fd;border-radius:7px;padding:9px 13px"><div style="font-size:10px;color:#888;text-transform:uppercase">${t.evalDate}</div><div style="font-size:14px;font-weight:bold;color:#1a3a5c">${record.date}</div></div>
+    <div style="background:#f5f8fd;border-radius:7px;padding:9px 13px;grid-column:span 3"><div style="font-size:10px;color:#888;text-transform:uppercase">${t.treatment}</div><div style="font-size:14px;font-weight:bold;color:#1a3a5c">${record.treatment}</div></div>
+  </div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:18px">
+    <div style="text-align:center;padding:18px;background:linear-gradient(135deg,#eef4ff,#fde8f5);border-radius:12px">
+      <div style="font-size:10px;color:#888;text-transform:uppercase;margin-bottom:4px">${t.globalQoL}</div>
+      <div style="font-size:46px;font-weight:bold;color:#1a3a5c;line-height:1">${record.gh}%</div>
+    </div>
+    <div style="text-align:center;padding:18px;background:#f0fdf4;border-radius:12px">
+      <div style="font-size:10px;color:#888;text-transform:uppercase;margin-bottom:4px">😊 ${t.wellbeingScore}</div>
+      <div style="font-size:46px;font-weight:bold;color:${wbCol};line-height:1">${record.wellbeing}%</div>
+    </div>
+  </div>
+  <h4 style="color:#1a3a5c;border-bottom:1px solid #dde;padding-bottom:5px">⚠ ${t.alertsTitle} (${record.alerts.length})</h4>
+  ${alertRows}
+  <h4 style="color:#1a3a5c;border-bottom:1px solid #dde;padding-bottom:5px;margin-top:16px">📊 ${t.domainScore}</h4>
+  ${scoreRows}
+  <p style="font-size:10px;color:#aaa;margin-top:20px;border-top:1px solid #eee;padding-top:10px">${t.disclaimer} Generado: ${new Date().toLocaleString()}</p>
+  <script>window.onload=()=>window.print()<\/script></body></html>`;
+  const w=window.open("","_blank"); if(w){w.document.write(html);w.document.close();}
+}
+
+// ─── WELLBEING WHEEL ──────────────────────────────────────────────────────────
+function WellbeingWheel({value, onChange, lang}) {
+  const t=T[lang], svgRef=useRef(null), dragging=useRef(false);
+  const cx=150,cy=150,R=110, toRad=d=>(d*Math.PI)/180;
+  function angleFromEvent(e) {
+    const svg=svgRef.current; if(!svg) return value;
+    const rect=svg.getBoundingClientRect();
+    const cx2=e.touches?e.touches[0].clientX:e.clientX, cy2=e.touches?e.touches[0].clientY:e.clientY;
+    const mx=(cx2-rect.left)*(300/rect.width), my=(cy2-rect.top)*(300/rect.height);
+    let deg=Math.atan2(my-cy,mx-cx)*(180/Math.PI)+90; if(deg<0)deg+=360;
+    return Math.min(100,Math.max(0,Math.round((deg/360)*100)));
+  }
+  const onStart=useCallback(e=>{e.preventDefault();dragging.current=true;onChange(angleFromEvent(e));});
+  const onMove=useCallback(e=>{if(!dragging.current)return;e.preventDefault();onChange(angleFromEvent(e));});
+  const onEnd=useCallback(()=>{dragging.current=false;});
+  const arcColor=value<=30?"#e8604c":value<=60?"#f4a225":"#3aaa8a";
+  const aVal=(value/100)*360-90;
+  const nx=cx+(R-12)*Math.cos(toRad(aVal)), ny=cy+(R-12)*Math.sin(toRad(aVal));
+  const statusLabel=value<=30?(lang==="es"?"Mal estado general":"Poor general condition"):value<=60?(lang==="es"?"Estado moderado":"Moderate condition"):(lang==="es"?"Buen estado general":"Good general condition");
+  function arcPath(s,e,r){const x1=cx+r*Math.cos(toRad(s)),y1=cy+r*Math.sin(toRad(s)),x2=cx+r*Math.cos(toRad(e)),y2=cy+r*Math.sin(toRad(e));return `M ${x1} ${y1} A ${r} ${r} 0 ${e-s>180?1:0} 1 ${x2} ${y2}`;}
+  const ticks=[0,10,20,30,40,50,60,70,80,90,100];
+  return (
+    <div style={{display:"flex",flexDirection:"column",alignItems:"center",padding:"10px 0 16px"}}>
+      <div style={{fontSize:13,color:"#d0cbc1",lineHeight:1.5,marginBottom:5,textAlign:"center",padding:"0 12px"}}>{t.wheelTitle}</div>
+      <div style={{fontSize:11,color:"#4a6070",lineHeight:1.4,marginBottom:14,textAlign:"center",padding:"0 20px"}}>{t.wheelDesc}</div>
+      <svg ref={svgRef} viewBox="0 0 300 300" style={{width:268,height:268,cursor:"pointer",touchAction:"none",userSelect:"none"}}
+        onMouseDown={onStart} onMouseMove={onMove} onMouseUp={onEnd} onMouseLeave={onEnd}
+        onTouchStart={onStart} onTouchMove={onMove} onTouchEnd={onEnd}>
+        <circle cx={cx} cy={cy} r={R} fill="rgba(255,255,255,0.03)" stroke="rgba(255,255,255,0.07)" strokeWidth="1.5"/>
+        <circle cx={cx} cy={cy} r={R-9} fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth={18}/>
+        {value>0&&value<100&&<path d={arcPath(-90,aVal,R-9)} fill="none" stroke={arcColor} strokeWidth={18} strokeLinecap="round" style={{transition:"stroke 0.3s"}}/>}
+        {value>=100&&<circle cx={cx} cy={cy} r={R-9} fill="none" stroke={arcColor} strokeWidth={18}/>}
+        {ticks.map(tick=>{const a=(tick/100)*360-90,isMajor=tick%25===0;return(<g key={tick}>
+          <line x1={cx+(R-(isMajor?30:26))*Math.cos(toRad(a))} y1={cy+(R-(isMajor?30:26))*Math.sin(toRad(a))} x2={cx+(R-6)*Math.cos(toRad(a))} y2={cy+(R-6)*Math.sin(toRad(a))} stroke={isMajor?"rgba(255,255,255,0.35)":"rgba(255,255,255,0.15)"} strokeWidth={isMajor?2:1}/>
+          {isMajor&&<text x={cx+(R+16)*Math.cos(toRad(a))} y={cy+(R+16)*Math.sin(toRad(a))} textAnchor="middle" dominantBaseline="middle" fontSize={11} fill="rgba(255,255,255,0.4)" fontFamily="Georgia,serif">{tick}</text>}
+        </g>);})}
+        <circle cx={cx} cy={cy} r={R-28} fill="#0f1724"/>
+        <text x={cx} y={cy-12} textAnchor="middle" fontSize={44} fontWeight="bold" fill={arcColor} fontFamily="Georgia,serif" style={{transition:"fill 0.3s"}}>{value}</text>
+        <text x={cx} y={cy+16} textAnchor="middle" fontSize={15} fill="rgba(255,255,255,0.45)" fontFamily="Georgia,serif">%</text>
+        <text x={cx} y={cy+34} textAnchor="middle" fontSize={9} fill="rgba(255,255,255,0.25)" fontFamily="Georgia,serif">{t.wheelLabel}</text>
+        <circle cx={nx} cy={ny} r={11} fill={arcColor} stroke="rgba(255,255,255,0.25)" strokeWidth={2} style={{transition:"fill 0.3s"}}/>
+        <circle cx={nx} cy={ny} r={4.5} fill="white" opacity={0.85}/>
+        <circle cx={cx} cy={cy} r={5} fill="rgba(255,255,255,0.18)"/>
+      </svg>
+      <div style={{marginTop:12,fontSize:14,fontWeight:"bold",color:arcColor,padding:"7px 22px",borderRadius:20,background:`${arcColor}18`,border:`1px solid ${arcColor}40`,transition:"all 0.3s"}}>{statusLabel}</div>
+      <div style={{fontSize:11,color:"#3a5060",marginTop:9}}>{t.wheelHint}</div>
+    </div>
+  );
+}
+
+// ─── INTRO ────────────────────────────────────────────────────────────────────
+function IntroScreen({lang,setLang,onStart,db}) {
+  const t=T[lang];
+  const [dni,setDni]=useState(""), [initials,setInitials]=useState("");
+  const [date,setDate]=useState(new Date().toISOString().slice(0,10));
+  const [treat,setTreat]=useState(""), [dniError,setDniError]=useState(false);
+  const isTest=dni===TEST_DNI, canStart=date&&treat&&dni.trim().length>=4;
+  const history=dni?(db[dni]||[]).slice().reverse().slice(0,3):[];
+  const inp={width:"100%",padding:"13px 15px",borderRadius:11,border:"1px solid rgba(255,255,255,0.09)",background:"rgba(255,255,255,0.04)",color:"#e8e4dc",fontSize:14,marginBottom:14,fontFamily:"inherit",boxSizing:"border-box"};
+  const lbl={fontSize:11,color:"#4a6a8a",letterSpacing:"0.1em",textTransform:"uppercase",marginBottom:5,display:"block"};
+  return (
+    <div>
+      <div style={{padding:"32px 20px 130px"}}>
+        <div style={{display:"flex",justifyContent:"flex-end",marginBottom:16,gap:8}}>
+          {["es","en"].map(l=><button key={l} onClick={()=>setLang(l)} style={{padding:"5px 13px",borderRadius:20,border:lang===l?"1px solid #5b8dd9":"1px solid rgba(255,255,255,0.1)",background:lang===l?"#5b8dd920":"transparent",color:lang===l?"#5b8dd9":"#607080",fontSize:12,cursor:"pointer",fontFamily:"inherit"}}>{l==="es"?"🇪🇸 ES":"🇺🇸 EN"}</button>)}
+        </div>
+        <div style={{display:"inline-block",padding:"3px 10px",borderRadius:20,background:"#5b8dd922",border:"1px solid #5b8dd944",color:"#5b8dd9",fontSize:10,marginBottom:10}}>EORTC QLQ-C30 · FACT-G v4 · mRCC-IO/TKI</div>
+        <div style={{fontSize:25,fontWeight:"bold",lineHeight:1.2,marginBottom:7,background:"linear-gradient(135deg,#5b8dd9,#e85494)",WebkitBackgroundClip:"text",WebkitTextFillColor:"transparent"}}>{t.appTitle}</div>
+        <div style={{fontSize:13,color:"#6a8aaa",marginBottom:24,lineHeight:1.5}}>{t.appSub}</div>
+        {/* DNI */}
+        <div style={{background:"rgba(91,141,217,0.08)",border:`1px solid ${dniError?"#e8604c":"rgba(91,141,217,0.25)"}`,borderRadius:14,padding:"14px 16px",marginBottom:16}}>
+          <label style={{...lbl,color:"#7aabdf"}}>{t.dniLabel}</label>
+          <input style={{...inp,marginBottom:0,border:dniError?"1px solid #e8604c":"1px solid rgba(255,255,255,0.09)",background:"rgba(0,0,0,0.2)",fontSize:20,fontWeight:"bold",letterSpacing:"0.06em"}}
+            placeholder={t.dniPlaceholder} value={dni} onChange={e=>{setDni(e.target.value.replace(/\D/g,""));setDniError(false);}} inputMode="numeric" maxLength={12}/>
+          {dniError&&<div style={{fontSize:11,color:"#e8604c",marginTop:5}}>⚠ {t.dniRequired}</div>}
+          <div style={{fontSize:11,color:"#4a6a8a",marginTop:7,lineHeight:1.4}}>🔒 {t.dniNote}</div>
+        </div>
+        {isTest&&<div style={{background:"rgba(245,158,11,0.12)",border:"1px dashed rgba(245,158,11,0.5)",borderRadius:11,padding:"10px 14px",marginBottom:14,fontSize:12,color:"#f59e0b",lineHeight:1.4}}>{t.testBadge}</div>}
+        <label style={lbl}>{t.initials}</label>
+        <input style={inp} placeholder={t.initialsPlaceholder} value={initials} onChange={e=>setInitials(e.target.value)}/>
+        <label style={lbl}>{t.evalDate}</label>
+        <input type="date" style={inp} value={date} onChange={e=>setDate(e.target.value)}/>
+        <label style={lbl}>{t.treatment}</label>
+        <select style={{...inp,background:"rgba(18,26,42,0.97)",marginBottom:20}} value={treat} onChange={e=>setTreat(e.target.value)}>
+          <option value="">{t.selectTreatment}</option>
+          {TREATMENTS.map(tr=><option key={tr} value={tr}>{tr}</option>)}
+        </select>
+        {history.length>0&&<div style={{marginBottom:16}}>
+          <div style={{fontSize:11,color:"#5b8dd9",letterSpacing:"0.1em",textTransform:"uppercase",marginBottom:8}}>📋 {t.prevEvals} — DNI {dni} ({history.length})</div>
+          {history.map((r,i)=><div key={i} style={{background:"rgba(255,255,255,0.03)",border:"1px solid rgba(255,255,255,0.07)",borderRadius:11,padding:"11px 14px",marginBottom:8,display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+            <div><div style={{fontSize:12,color:"#8a9ab0"}}>{r.date}</div><div style={{fontSize:11,color:"#3a5060"}}>{r.treatment}</div></div>
+            <div style={{display:"flex",gap:12}}>
+              <div style={{textAlign:"center"}}><div style={{fontSize:9,color:"#3a5060"}}>QoL</div><div style={{fontSize:17,fontWeight:"bold",color:scoreColor(r.gh)}}>{r.gh}%</div></div>
+              {r.wellbeing!=null&&<div style={{textAlign:"center"}}><div style={{fontSize:9,color:"#3a5060"}}>😊</div><div style={{fontSize:17,fontWeight:"bold",color:scoreColor(r.wellbeing)}}>{r.wellbeing}%</div></div>}
+            </div>
+          </div>)}
+        </div>}
+        <div style={{fontSize:11,color:"#2a3a4a",lineHeight:1.7}}>{lang==="es"?"Este cuestionario evalúa 7 dominios clínicos + bienestar general. Tarda aprox. 6–10 minutos.":"This questionnaire evaluates 7 clinical domains + general well-being. Takes approx. 6–10 minutes."}</div>
+      </div>
+      <div style={{position:"fixed",bottom:0,left:"50%",transform:"translateX(-50%)",width:"100%",maxWidth:480,padding:"14px 20px calc(24px + env(safe-area-inset-bottom))",background:"rgba(13,17,23,0.97)",borderTop:"1px solid rgba(255,255,255,0.06)"}}>
+        <button onClick={()=>{if(!dni.trim()){setDniError(true);return;}onStart({dni:dni.trim(),initials:initials.trim(),date,treatment:treat});}}
+          style={{width:"100%",padding:"15px",borderRadius:12,border:"none",background:canStart?"linear-gradient(135deg,#5b8dd9,#3d6fc4)":"rgba(255,255,255,0.05)",color:canStart?"#fff":"#303a48",fontSize:15,fontWeight:"bold",cursor:canStart?"pointer":"not-allowed",fontFamily:"inherit"}}>
+          {t.begin}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ─── FORM ─────────────────────────────────────────────────────────────────────
+function FormScreen({lang,patient,onFinish,onBack}) {
+  const t=T[lang], totalSteps=SECTIONS.length+1;
+  const [secIdx,setSecIdx]=useState(0), [answers,setAnswers]=useState({}), [wellbeing,setWellbeing]=useState(50);
+  const isWheel=secIdx===SECTIONS.length, sec=isWheel?null:SECTIONS[secIdx];
+  const color=isWheel?"#a78bfa":sec.color, icon=isWheel?"😊":sec.icon;
+  const domainLabel=T[lang].domains[secIdx]||T[lang].domains[7];
+  const answered=sec?sec.items.filter(it=>answers[it.id]!==undefined).length:0;
+  const complete=isWheel?true:answered===(sec?.items.length||0);
+  const progress=(secIdx/totalSteps)*100, isTest=patient.dni===TEST_DNI;
+  function setAns(id,val){setAnswers(prev=>({...prev,[id]:val}));}
+  function handleNext(){
+    if(secIdx<totalSteps-1){setSecIdx(s=>s+1);}
+    else{const scores=computeScores(answers,lang),alerts=computeAlerts(answers,lang),gh=globalHealth(answers);onFinish({...patient,scores,alerts,gh,wellbeing,answers,lang});}
+  }
+  return (
+    <div>
+      {isTest&&<div style={{background:"rgba(245,158,11,0.12)",borderBottom:"1px dashed rgba(245,158,11,0.4)",padding:"7px 18px",fontSize:11,color:"#f59e0b",textAlign:"center"}}>🧪 {t.testBadge}</div>}
+      <div style={{padding:"14px 20px 9px",borderBottom:"1px solid rgba(255,255,255,0.07)",background:"rgba(13,17,23,0.95)",position:"sticky",top:isTest?38:0,zIndex:10}}>
+        <div style={{fontSize:10,letterSpacing:"0.18em",color:"#6a8ab0",textTransform:"uppercase",marginBottom:2}}>DNI {patient.dni}</div>
+        <div style={{fontSize:17,fontWeight:"bold",color:"#e8e4dc"}}>{domainLabel}</div>
+        <div style={{height:3,background:"rgba(255,255,255,0.08)",borderRadius:2,marginTop:8,overflow:"hidden"}}>
+          <div style={{height:"100%",width:`${progress}%`,background:"linear-gradient(90deg,#5b8dd9,#e85494)",borderRadius:2,transition:"width 0.4s"}}/>
+        </div>
+        <div style={{fontSize:10,color:"#3a5060",marginTop:4}}>{t.section} {secIdx+1} {t.of} {totalSteps}{!isWheel&&` · ${answered}/${sec.items.length} ${t.answered}`}</div>
+      </div>
+      <div style={{padding:"18px 18px 120px"}}>
+        <div style={{display:"flex",alignItems:"center",gap:11,marginBottom:15}}>
+          <div style={{fontSize:24,width:48,height:48,background:`${color}20`,border:`1px solid ${color}44`,borderRadius:12,display:"flex",alignItems:"center",justifyContent:"center"}}>{icon}</div>
+          <div><div style={{fontSize:10,color,letterSpacing:"0.12em",textTransform:"uppercase",marginBottom:2}}>{t.section} {secIdx+1}</div><div style={{fontSize:17,fontWeight:"bold",color:"#e8e4dc"}}>{domainLabel}</div></div>
+        </div>
+        {!isWheel&&<>
+          <div style={{fontSize:12,color:"#5a7080",lineHeight:1.4,marginBottom:18,paddingLeft:10,borderLeft:`2px solid ${color}40`}}>{lang==="es"?sec.descEs:sec.descEn}</div>
+          {sec.items.map(item=>(
+            <div key={item.id} style={{background:"rgba(255,255,255,0.04)",border:"1px solid rgba(255,255,255,0.07)",borderRadius:15,padding:"14px",marginBottom:12}}>
+              <div style={{fontSize:9,color:"#3a5070",letterSpacing:"0.08em",marginBottom:6,textTransform:"uppercase"}}>{item.src}</div>
+              <div style={{fontSize:14,color:"#d0cbc1",lineHeight:1.5,marginBottom:12}}>{item[lang]||item.es}</div>
+              {item.scale==="global"?(<>
+                <div style={{display:"flex",gap:4}}>{[1,2,3,4,5,6,7].map(v=><button key={v} onClick={()=>setAns(item.id,v-1)} style={{flex:1,padding:"11px 2px",borderRadius:9,border:answers[item.id]===v-1?`2px solid ${color}`:"1px solid rgba(255,255,255,0.09)",background:answers[item.id]===v-1?`${color}33`:"rgba(255,255,255,0.02)",color:answers[item.id]===v-1?color:"#506070",fontSize:12,fontWeight:"bold",cursor:"pointer",fontFamily:"inherit"}}>{v}</button>)}</div>
+                <div style={{display:"flex",justifyContent:"space-between",marginTop:4,fontSize:10,color:"#3a5060"}}><span>{t.globalScale[0]}</span><span>{t.globalScale[1]}</span></div>
+              </>):(
+                <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:5}}>{t.likert.map((lbl,idx)=><button key={idx} onClick={()=>setAns(item.id,idx)} style={{padding:"10px 2px",borderRadius:9,border:answers[item.id]===idx?`2px solid ${color}`:"1px solid rgba(255,255,255,0.09)",background:answers[item.id]===idx?`${color}33`:"rgba(255,255,255,0.02)",color:answers[item.id]===idx?color:"#607080",fontSize:10,cursor:"pointer",textAlign:"center",fontFamily:"inherit",lineHeight:1.3}}>{lbl}</button>)}</div>
+              )}
+            </div>
+          ))}
+        </>}
+        {isWheel&&<div style={{background:"rgba(167,139,250,0.06)",border:"1px solid rgba(167,139,250,0.18)",borderRadius:16,padding:"8px 4px 4px"}}><WellbeingWheel value={wellbeing} onChange={setWellbeing} lang={lang}/></div>}
+      </div>
+      <div style={{position:"fixed",bottom:0,left:"50%",transform:"translateX(-50%)",width:"100%",maxWidth:480,padding:`12px 18px calc(22px + env(safe-area-inset-bottom))`,background:"rgba(13,17,23,0.97)",borderTop:"1px solid rgba(255,255,255,0.06)",display:"flex",gap:9}}>
+        <button onClick={()=>secIdx===0?onBack():setSecIdx(s=>s-1)} style={{flex:1,padding:"13px",borderRadius:11,border:"1px solid rgba(255,255,255,0.1)",background:"transparent",color:"#607080",fontSize:14,cursor:"pointer",fontFamily:"inherit"}}>{t.back}</button>
+        <button disabled={!complete} onClick={handleNext} style={{flex:2,padding:"13px",borderRadius:11,border:"none",background:complete?`linear-gradient(135deg,${color},${color}bb)`:"rgba(255,255,255,0.05)",color:complete?"#fff":"#303a48",fontSize:14,fontWeight:"bold",cursor:complete?"pointer":"not-allowed",fontFamily:"inherit"}}>
+          {secIdx===totalSteps-1?t.finish:t.next}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ─── RESULTS ──────────────────────────────────────────────────────────────────
+function ResultsScreen({record,lang,db,onNew}) {
+  const t=T[lang], [tab,setTab]=useState("summary"), [saveStatus,setSaveStatus]=useState("saving"), [exporting,setExporting]=useState(false);
+  const isTest=record.dni===TEST_DNI, history=(db[record.dni]||[]).slice().reverse();
+  const wbColor=record.wellbeing<=30?"#e8604c":record.wellbeing<=60?"#f4a225":"#3aaa8a";
+  useEffect(()=>{
+    if(isTest){setSaveStatus("test");return;}
+    saveToSheets(record).then(()=>setSaveStatus("saved")).catch(()=>setSaveStatus("error"));
+  },[]);
+  const saveColors={saving:"#f4a225",saved:"#3aaa8a",error:"#e8604c",test:"#f59e0b"};
+  const saveMsgs={saving:t.saving,saved:t.saved,error:t.saveError,test:"🧪 Modo prueba"};
+  return (
+    <div>
+      {isTest&&<div style={{background:"rgba(245,158,11,0.12)",borderBottom:"1px dashed rgba(245,158,11,0.4)",padding:"7px 18px",fontSize:11,color:"#f59e0b",textAlign:"center"}}>🧪 {t.testBadge}</div>}
+      <div style={{padding:"14px 20px 9px",borderBottom:"1px solid rgba(255,255,255,0.07)",background:"rgba(13,17,23,0.95)",position:"sticky",top:isTest?38:0,zIndex:10}}>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start"}}>
+          <div>
+            <div style={{fontSize:10,letterSpacing:"0.15em",color:"#6a8ab0",textTransform:"uppercase",marginBottom:2}}>DNI {record.dni} · {record.date}</div>
+            <div style={{fontSize:17,fontWeight:"bold",color:"#e8e4dc"}}>{t.results}</div>
+            <div style={{fontSize:10,color:"#3a5060",marginTop:2}}>{record.treatment}</div>
+          </div>
+          <div style={{fontSize:10,color:saveColors[saveStatus],textAlign:"right",maxWidth:130,lineHeight:1.3,paddingTop:2}}>{saveMsgs[saveStatus]}</div>
+        </div>
+      </div>
+      <div style={{display:"flex",background:"rgba(13,17,23,0.8)",borderBottom:"1px solid rgba(255,255,255,0.07)",position:"sticky",top:isTest?110:72,zIndex:9}}>
+        {[["summary",t.tabSummary],["history",t.tabHistory]].map(([id,lbl])=><button key={id} onClick={()=>setTab(id)} style={{flex:1,padding:"10px",textAlign:"center",fontSize:12,cursor:"pointer",border:"none",borderBottom:tab===id?"2px solid #5b8dd9":"2px solid transparent",color:tab===id?"#5b8dd9":"#506070",background:"none",fontFamily:"inherit"}}>{lbl}</button>)}
+      </div>
+      <div style={{padding:"18px 18px 110px"}}>
+        {tab==="summary"&&<>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:20}}>
+            <div style={{textAlign:"center",padding:"20px 10px",background:"rgba(255,255,255,0.025)",borderRadius:16,border:"1px solid rgba(255,255,255,0.05)"}}>
+              <div style={{fontSize:9,color:"#5a7a9a",letterSpacing:"0.12em",textTransform:"uppercase",marginBottom:6}}>{t.globalQoL}</div>
+              <div style={{fontSize:44,fontWeight:"bold",background:"linear-gradient(135deg,#5b8dd9,#e85494)",WebkitBackgroundClip:"text",WebkitTextFillColor:"transparent",lineHeight:1}}>{record.gh}</div>
+              <div style={{fontSize:10,color:"#5a7a9a",marginTop:3}}>%</div>
+              <div style={{fontSize:11,color:scoreColor(record.gh),marginTop:6,lineHeight:1.3}}>{record.gh>=70?t.goodQoL:record.gh>=40?t.modQoL:t.badQoL}</div>
+            </div>
+            <div style={{textAlign:"center",padding:"20px 10px",background:"rgba(255,255,255,0.025)",borderRadius:16,border:`1px solid ${wbColor}30`}}>
+              <div style={{fontSize:9,color:"#5a7a9a",letterSpacing:"0.12em",textTransform:"uppercase",marginBottom:6}}>😊 {t.wellbeingScore}</div>
+              <div style={{fontSize:44,fontWeight:"bold",color:wbColor,lineHeight:1}}>{record.wellbeing}</div>
+              <div style={{fontSize:10,color:"#5a7a9a",marginTop:3}}>%</div>
+              <svg viewBox="0 0 60 60" style={{width:46,height:46,marginTop:8}}>
+                <circle cx={30} cy={30} r={22} fill="none" stroke="rgba(255,255,255,0.07)" strokeWidth={6}/>
+                <circle cx={30} cy={30} r={22} fill="none" stroke={wbColor} strokeWidth={6} strokeDasharray={`${(record.wellbeing/100)*138.2} 138.2`} strokeLinecap="round" transform="rotate(-90 30 30)"/>
+              </svg>
+            </div>
+          </div>
+          <div style={{fontSize:11,color:record.alerts.length?"#e8604c":"#3aaa8a",letterSpacing:"0.12em",textTransform:"uppercase",marginBottom:9}}>{record.alerts.length?`⚠ ${t.alertsTitle} (${record.alerts.length})`:`✓ ${t.noAlerts}`}</div>
+          {record.alerts.length===0&&<div style={{background:"rgba(58,170,138,0.09)",border:"1px solid rgba(58,170,138,0.3)",borderRadius:11,padding:"11px 14px",marginBottom:18}}><div style={{fontSize:11,color:"#3aaa8a",fontWeight:"bold",marginBottom:3}}>{t.noAlerts}</div><div style={{fontSize:12,color:"#6a9a80"}}>{t.noAlertsDesc}</div></div>}
+          {record.alerts.map((a,i)=><div key={i} style={{background:a.sev==="high"?"rgba(232,96,76,0.1)":"rgba(244,162,37,0.1)",border:`1px solid ${a.sev==="high"?"rgba(232,96,76,0.35)":"rgba(244,162,37,0.35)"}`,borderRadius:11,padding:"11px 14px",marginBottom:9}}>
+            <div style={{fontSize:11,color:a.sev==="high"?"#e8604c":"#f4a225",fontWeight:"bold",marginBottom:3}}>⚠ {t.recommended}</div>
+            <div style={{fontSize:12,color:"#b0a090",lineHeight:1.45}}>{a.msg}</div>
+          </div>)}
+          <div style={{fontSize:11,color:"#5a7a9a",letterSpacing:"0.12em",textTransform:"uppercase",marginBottom:11,marginTop:8}}>{t.domainScore}</div>
+          {record.scores.map(s=><div key={s.id} style={{background:`${s.color}0e`,border:`1px solid ${s.color}2a`,borderRadius:14,padding:"13px",marginBottom:10}}>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}><span style={{fontSize:13,color:"#bab2a8"}}>{s.icon} {s.label}</span><span style={{fontSize:18,fontWeight:"bold",color:scoreColor(s.pct)}}>{s.pct}%</span></div>
+            <div style={{height:7,background:"rgba(255,255,255,0.07)",borderRadius:4,overflow:"hidden",marginTop:6}}><div style={{height:"100%",width:`${s.pct}%`,background:scoreColor(s.pct),borderRadius:4,transition:"width 0.6s"}}/></div>
+            <div style={{fontSize:10,color:"#3a5060",marginTop:4}}>{s.pct>66?t.highBurden:s.pct>33?t.modBurden:t.lowBurden}</div>
+          </div>)}
+          <div style={{fontSize:10,color:"#2a3a4a",lineHeight:1.6,marginTop:16,textAlign:"center",padding:"0 6px"}}>{t.disclaimer}</div>
+        </>}
+        {tab==="history"&&<>
+          <div style={{fontSize:11,color:"#5a7a9a",letterSpacing:"0.12em",textTransform:"uppercase",marginBottom:14}}>📋 {t.prevEvals} — DNI {record.dni}</div>
+          {history.length===0&&<div style={{fontSize:13,color:"#3a5060",textAlign:"center",padding:32}}>{t.noHistory}</div>}
+          {history.length>1&&<div style={{background:"rgba(255,255,255,0.025)",borderRadius:13,padding:"14px",marginBottom:14,border:"1px solid rgba(255,255,255,0.05)"}}>
+            <div style={{fontSize:11,color:"#5a7a9a",letterSpacing:"0.1em",textTransform:"uppercase",marginBottom:10}}>{t.trend}</div>
+            <div style={{display:"flex",alignItems:"flex-end",gap:4,height:60}}>
+              {history.slice(0,8).reverse().map((r,i)=><div key={i} style={{flex:1,display:"flex",flexDirection:"column",alignItems:"center",gap:3}}>
+                <div style={{width:"100%",background:scoreColor(r.gh),borderRadius:"3px 3px 0 0",height:`${(r.gh/100)*46+8}px`}}/>
+                <div style={{fontSize:8,color:"#3a5060"}}>{r.date?.slice(5)}</div>
+              </div>)}
+            </div>
+          </div>}
+          {history.map((r,i)=><div key={i} style={{background:"rgba(255,255,255,0.03)",border:"1px solid rgba(255,255,255,0.07)",borderRadius:12,padding:"12px 14px",marginBottom:9}}>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:6}}>
+              <div><div style={{fontSize:13,color:"#8a9ab0",fontWeight:"bold"}}>{r.date}</div><div style={{fontSize:11,color:"#3a5060"}}>{r.treatment}</div></div>
+              <div style={{display:"flex",gap:12}}>
+                <div style={{textAlign:"center"}}><div style={{fontSize:9,color:"#3a5060"}}>QoL</div><div style={{fontSize:18,fontWeight:"bold",color:scoreColor(r.gh)}}>{r.gh}%</div></div>
+                {r.wellbeing!=null&&<div style={{textAlign:"center"}}><div style={{fontSize:9,color:"#3a5060"}}>😊</div><div style={{fontSize:18,fontWeight:"bold",color:scoreColor(r.wellbeing)}}>{r.wellbeing}%</div></div>}
+              </div>
+            </div>
+            {r.alerts?.length>0&&<div style={{fontSize:10,color:"#e8604c"}}>⚠ {r.alerts.length} alerta{r.alerts.length>1?"s":""}</div>}
+          </div>)}
+        </>}
+      </div>
+      <div style={{position:"fixed",bottom:0,left:"50%",transform:"translateX(-50%)",width:"100%",maxWidth:480,padding:`12px 18px calc(22px + env(safe-area-inset-bottom))`,background:"rgba(13,17,23,0.97)",borderTop:"1px solid rgba(255,255,255,0.06)",display:"flex",gap:9}}>
+        <button onClick={onNew} style={{flex:1,padding:"13px",borderRadius:11,border:"1px solid rgba(255,255,255,0.1)",background:"transparent",color:"#607080",fontSize:13,cursor:"pointer",fontFamily:"inherit"}}>{t.newEval}</button>
+        <button onClick={()=>{setExporting(true);exportPDF(record,t);setTimeout(()=>setExporting(false),1500);}} disabled={exporting}
+          style={{flex:2,padding:"13px",borderRadius:11,border:"none",background:"linear-gradient(135deg,#5b8dd9,#3d6fc4)",color:"#fff",fontSize:13,fontWeight:"bold",cursor:"pointer",fontFamily:"inherit"}}>
+          {exporting?t.exportingPDF:t.exportPDF}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ─── ROOT ─────────────────────────────────────────────────────────────────────
+function App() {
+  const [lang,setLang]=useState("es"), [screen,setScreen]=useState("intro");
+  const [patient,setPatient]=useState(null), [record,setRecord]=useState(null), [db,setDb]=useState(loadDB);
+  function handleStart(info){setPatient(info);setScreen("form");}
+  function handleFinish(rec){
+    const key=rec.dni, newDb={...db,[key]:[...(db[key]||[]),rec]};
+    setDb(newDb);saveDB(newDb);setRecord(rec);setScreen("results");
+  }
+  function handleNew(){setPatient(null);setRecord(null);setScreen("intro");}
+  return (
+    <div>
+      {screen==="intro"&&<IntroScreen lang={lang} setLang={setLang} onStart={handleStart} db={db}/>}
+      {screen==="form"&&<FormScreen lang={lang} patient={patient} onFinish={handleFinish} onBack={()=>setScreen("intro")}/>}
+      {screen==="results"&&record&&<ResultsScreen record={record} lang={lang} db={db} onNew={handleNew}/>}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("app")).render(<App/>);
+
+// ─── PWA: Service Worker + Install Banner ─────────────────────────────────────
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  });
+}
+let deferredPrompt = null;
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  deferredPrompt = e;
+  document.getElementById("install-banner").classList.add("show");
+});
+document.getElementById("do-install")?.addEventListener("click", async () => {
+  if (!deferredPrompt) return;
+  deferredPrompt.prompt();
+  await deferredPrompt.userChoice;
+  deferredPrompt = null;
+  document.getElementById("install-banner").classList.remove("show");
+});
+document.getElementById("dismiss-install")?.addEventListener("click", () => {
+  document.getElementById("install-banner").classList.remove("show");
+});
+
+// Splash screen hide after load
+window.addEventListener("load", () => {
+  setTimeout(() => {
+    document.getElementById("splash")?.classList.add("hide");
+    setTimeout(() => { document.getElementById("splash")?.remove(); }, 600);
+  }, 1800);
+});
+</script>
+</body>
+</html>

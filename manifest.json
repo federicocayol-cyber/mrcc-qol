@@ -1,0 +1,26 @@
+{
+  "name": "Calidad de Vida mRCC — Hospital Italiano",
+  "short_name": "mRCC QoL",
+  "description": "Evaluación de calidad de vida para pacientes con cáncer renal metastásico en tratamiento con inmunoterapia y/o TKI",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0d1117",
+  "theme_color": "#0d1117",
+  "orientation": "portrait",
+  "lang": "es",
+  "categories": ["medical", "health"],
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
